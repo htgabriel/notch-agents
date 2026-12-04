@@ -11,7 +11,8 @@ final class Store: ObservableObject {
     @Published var confirmingStop: String? = nil          // session whose row is asking whether to end it
     @Published private(set) var stopping: Set<String> = [] // sessions being ended right now
 
-    let config = Config.load()
+    @Published var showSettings = false
+    @Published private(set) var config = Config.load()
 
     /// Off: the notch disappears (only the screen's black cutout remains), never opens by itself and plays no sound. Clicking it opens the panel to switch it back on.
     @Published var power = UserDefaults.standard.object(forKey: "notchPower") as? Bool ?? true {
@@ -88,7 +89,86 @@ final class Store: ObservableObject {
         Task { await watchDesktopFocus() }
         if config.feed { Task { await watchFeed() } }
         if config.chats { startChats() }
-        if config.openai { Task { await watchOpenAI() } }
+        if config.openai { openAITask = Task { await watchOpenAI() } }
+    }
+
+    // MARK: Settings
+
+    /// Writes a preference to config.json and applies it. False if the file couldn't be written: then nothing changes.
+    private func save(_ key: String, _ value: Bool, _ field: WritableKeyPath<Config, Bool>) -> Bool {
+        guard config[keyPath: field] != value else { return true }
+        do { try Config.save(key, value) } catch {
+            NSLog("notch-agents: couldn't write the config: \(error.localizedDescription)")
+            flash("Couldn't write \(Config.path.path)")
+            return false
+        }
+        config[keyPath: field] = value
+        return true
+    }
+
+    struct Machine: Identifiable {
+        let source: String
+        let lastSeen: Double   // ms; 0 = never
+        var id: String { source }
+        var name: String { source == "mac" ? "This Mac" : source == "vps" ? "Collector's machine (vps)" : source }
+    }
+
+    /// Machines that have sent sessions (source -> last activity, ms). Kept here because the collector forgets finished sessions.
+    @Published private var machinesSeen = UserDefaults.standard.dictionary(forKey: "machinesSeen") as? [String: Double] ?? [:]
+    /// Machines taken out of this notch. They share one token, so the collector can't refuse just one of them.
+    @Published private(set) var removedMachines = Set(UserDefaults.standard.stringArray(forKey: "removedMachines") ?? []) {
+        didSet { UserDefaults.standard.set(removedMachines.sorted(), forKey: "removedMachines") }
+    }
+    private var collectorSessions: [Session] = []   // everything the collector sent, removed machines included
+
+    var machines: [Machine] {
+        Set(machinesSeen.keys).union(config.sshHosts.keys).union(removedMachines).union(["mac"])
+            .map { Machine(source: $0, lastSeen: machinesSeen[$0] ?? 0) }
+            .sorted { ($0.source == "mac" ? 0 : 1, $0.source) < ($1.source == "mac" ? 0 : 1, $1.source) }
+    }
+
+    func removeMachine(_ source: String) { removedMachines.insert(source); apply(collectorSessions) }
+    func restoreMachine(_ source: String) { removedMachines.remove(source); apply(collectorSessions) }
+
+    private func recordMachines(_ all: [Session]) {
+        var seen = machinesSeen
+        for s in all { seen[s.source] = max(seen[s.source] ?? 0, s.updatedAt) }
+        guard seen != machinesSeen else { return }
+        machinesSeen = seen
+        UserDefaults.standard.set(seen, forKey: "machinesSeen")
+    }
+
+    func setOpenAI(_ on: Bool) {
+        guard save("openai", on, \.openai) else { return }
+        openAITask?.cancel()
+        openAITask = nil
+        if on { openAITask = Task { await watchOpenAI() }; return }
+        dotMonitor?.stop()
+        dotMonitor = nil; dotAuth = nil; dotStatus = nil
+        openAIAll = []; openAIPrimed = false
+        showOpenAI()
+    }
+
+    func disconnectDot() {
+        guard save("dotStatus", false, \.dotStatus) else { return }
+        dotMonitor?.stop()
+        dotMonitor = nil; dotAuth = nil; dotStatus = nil
+        forget(["chatgpt.com", "openai.com"])
+    }
+
+    func disconnectChats() {
+        guard save("chats", false, \.chats) else { return }
+        chatMonitor?.stop()
+        chatMonitor = nil; chatAuth = nil
+        lastChats = []; chatsPrimed = false
+        rebuildChats()
+        forget(["claude.ai", "claude.com", "anthropic.com"])
+    }
+
+    /// With no account left, the Google or Apple session used to sign in goes too.
+    private func forget(_ sites: [String]) {
+        let all = !config.chats && !config.dotStatus
+        Task { await LoginWindow.forget(all ? nil : sites) }
     }
 
     // MARK: Codex, ChatGPT and Dot
@@ -97,14 +177,17 @@ final class Store: ObservableObject {
     private var openAIAll: [Session] = []
     private var openAISessions: [Session] = []
     private var openAIPrimed = false
+    private var openAITask: Task<Void, Never>?
     private var hiddenOpenAI: [String: Double] = UserDefaults.standard.dictionary(forKey: "hiddenOpenAI") as? [String: Double] ?? [:]
 
     /// Reads the local files every 3 s while something is working or ChatGPT is in front; otherwise, every 6 s.
     private func watchOpenAI() async {
         let reader = OpenAIReader()
-        while true {
+        while !Task.isCancelled {
             let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.chatGPTApp).isEmpty
-            applyOpenAI(await reader.read(appRunning: appRunning, dotStatus: dotStatus))
+            let read = await reader.read(appRunning: appRunning, dotStatus: dotStatus)
+            guard !Task.isCancelled else { return }   // turned off during the read
+            applyOpenAI(read)
             if config.dotStatus, dotMonitor == nil, openAIAll.contains(where: { $0.source == "dot" }) { startDot() }
             let inFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.chatGPTApp
             let busy = inFront || openAISessions.contains(where: \.isActive)
@@ -113,7 +196,8 @@ final class Store: ObservableObject {
     }
 
     // Dot's real status: only once a Dot shows up in the list, so people who don't use it never see a sign-in prompt.
-    @Published var dotLoginNeeded = false
+    @Published private(set) var dotAuth: Bool?   // nil: not asked or not answered yet
+    var dotLoginNeeded: Bool { dotAuth == false }
     private var dotMonitor: DotMonitor?
     private var dotStatus: DotStatus?
     private var dotNotified: [String: Double] = [:]   // last Dot message already alerted (or seen)
@@ -123,14 +207,22 @@ final class Store: ObservableObject {
         dotMonitor = m
         m.onAuth = { [weak self] ok in
             guard let self else { return }
-            if self.dotLoginNeeded == ok { self.dotLoginNeeded = !ok }
+            if self.dotAuth != ok { self.dotAuth = ok }
             if !ok { self.dotStatus = nil }
         }
         m.onStatus = { [weak self] in self?.dotStatus = $0 }
         m.start()
     }
 
-    func loginToDot() { setExpanded(false); dotMonitor?.showLogin() }
+    /// Also turns the service on, if it was off. Dot's row comes from ChatGPT's local files, so those go on too.
+    func loginToDot() {
+        guard save("dotStatus", true, \.dotStatus) else { return }
+        if !config.openai { setOpenAI(true) }
+        guard config.openai else { return }
+        if dotMonitor == nil { startDot() }
+        setExpanded(false)
+        dotMonitor?.showLogin()
+    }
 
     private func applyOpenAI(_ new: [Session]) {
         let before = Dictionary(openAIAll.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -214,7 +306,8 @@ final class Store: ObservableObject {
 
     // MARK: claude.ai conversations
 
-    @Published var chatLoginNeeded = false
+    @Published private(set) var chatAuth: Bool?   // nil: not asked or not answered yet
+    var chatLoginNeeded: Bool { chatAuth == false }
     private var agentSessions: [Session] = []
     private var chatSessions: [Session] = []
     private var chatMonitor: ChatMonitor?
@@ -225,7 +318,7 @@ final class Store: ObservableObject {
         chatMonitor = m
         m.onAuth = { [weak self] ok in
             guard let self else { return }
-            if self.chatLoginNeeded == ok { self.chatLoginNeeded = !ok }
+            if self.chatAuth != ok { self.chatAuth = ok }
             if ok { m.closeLogin() }
         }
         m.onChats = { [weak self] chats in
@@ -238,7 +331,7 @@ final class Store: ObservableObject {
                 if c.generating { self.chatAcks[c.uuid] = c.settled }                      // you just wrote in it
                 else if self.chatAcks[c.uuid] == nil { self.chatAcks[c.uuid] = self.chatsPrimed ? 0 : c.settled }
             }
-            self.chatsPrimed = true
+            self.chatsPrimed = self.chatAuth == true   // signed out, the list is empty: the first real one still isn't news
             UserDefaults.standard.set(self.chatAcks, forKey: "chatAcks")
             self.rebuildChats()
         }
@@ -274,7 +367,13 @@ final class Store: ObservableObject {
         rebuildChats()
     }
 
-    func loginToChats() { setExpanded(false); chatMonitor?.showLogin() }
+    /// Also turns the service on, if it was off.
+    func loginToChats() {
+        guard save("chats", true, \.chats) else { return }
+        if chatMonitor == nil { startChats() }
+        setExpanded(false)
+        chatMonitor?.showLogin()
+    }
 
     private func merge() {
         let all = (agentSessions + chatSessions + openAISessions).sorted(by: Session.before)
@@ -331,7 +430,15 @@ final class Store: ObservableObject {
         return found ?? s.title
     }
 
-    private func apply(_ new: [Session]) {
+    private func apply(_ all: [Session]) {
+        collectorSessions = all
+        recordMachines(all)
+        // A removed machine's permission request would wait here unseen: dropping the session sends it back to that machine's own dialog.
+        for s in all where s.pending != nil && removedMachines.contains(s.source) {
+            let req = request("/sessions/\(s.id)", method: "DELETE")
+            Task { _ = try? await URLSession.shared.data(for: req) }
+        }
+        let new = all.filter { !removedMachines.contains($0.source) }
         let oldPending = Set(sessions.compactMap { $0.pending?.id })
         let fresh = new.contains { p in p.pending.map { !oldPending.contains($0.id) } ?? false }
         agentSessions = new
@@ -378,6 +485,7 @@ final class Store: ObservableObject {
         guard wantExpanded != value else { return }
         wantExpanded = value
         guard value else { expanded = false; confirmingStop = nil; return }
+        showSettings = false   // always opens on the sessions
         onWillExpand?()
         // Only change the state once the window has grown; otherwise the content's repositioning joins
         // the same animation and the panel seems to come out of the middle instead of the notch.

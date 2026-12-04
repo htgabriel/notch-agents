@@ -179,7 +179,8 @@ async function main() {
   if (!mode) die(`the notch app is Mac-only. On this machine, use --collector or --join.\n\n${HELP}`);
   if (mode === 'collector' && WIN) die('the collector runs on Mac or Linux; on Windows, use --join');
 
-  const extras = [...new Set([...(prev.extras || []), ...(o.with || '').split(',').map(x => x.trim()).filter(Boolean)])];
+  const asked = (o.with || '').split(',').map(x => x.trim()).filter(Boolean);
+  const extras = [...new Set([...(prev.extras || []), ...asked])];
   const bad = extras.filter(x => !EXTRAS.includes(x));
   if (bad.length) die(`unknown extra: ${bad.join(', ')} (options: ${EXTRAS.join(', ')})`);
   if (!MAC && extras.some(x => x !== 'codeden')) die('claude-chats and dot belong to the notch app: install them on the Mac');
@@ -233,8 +234,9 @@ async function main() {
     say('CodeDen integration enabled');
   } else stopService('codeden', start);
   if (app) {
+    // The app's settings also turn these two on and off: without --with, what is in the file stays.
     writeJson(appFile, { ...appConf, url, token,
-      ...(extras.includes('claude-chats') && { chats: true }), ...(extras.includes('dot') && { dotStatus: true }) });
+      ...(asked.includes('claude-chats') && { chats: true }), ...(asked.includes('dot') && { dotStatus: true }) });
     if (start) {
       say('Building the notch app (the first time takes about a minute)…');
       const r = spawnSync('/bin/zsh', [path.join(__dirname, 'app', 'install.sh')], { stdio: 'inherit' });

@@ -21,6 +21,15 @@ final class LoginWindow: NSObject, WKUIDelegate, NSWindowDelegate {
         self.url = url; self.title = title; self.configuration = configuration
     }
 
+    /// Signs out of the given sites in this app only (nil: of every site, including the Google or Apple sign-in used on the way).
+    static func forget(_ sites: [String]?) async {
+        let store = WKWebsiteDataStore.default(), types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await store.dataRecords(ofTypes: types)
+        await store.removeData(ofTypes: types, for: records.filter { r in
+            sites?.contains { r.displayName == $0 || r.displayName.hasSuffix("." + $0) } ?? true
+        })
+    }
+
     func show() {
         if let w = window { w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let (w, view) = make(NSSize(width: 480, height: 720), title, configuration)

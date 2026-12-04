@@ -27,6 +27,21 @@ struct Config: Decodable {
         return cfg
     }
 
+    /// Changes one key of the file and keeps everything else in it. A file that exists but can't be read is left alone.
+    static func save(_ key: String, _ value: Any) throws {
+        var all: [String: Any] = [:]
+        if FileManager.default.fileExists(atPath: path.path) {
+            guard let old = try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any] else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            all = old
+        }
+        all[key] = value
+        let data = try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: path, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)   // it holds the token
+    }
+
     private enum CodingKeys: String, CodingKey { case url, token, sshHost, chats, openai, dotStatus, previousAfterMinutes, sshHosts, feed }
     init() {}
     init(from decoder: Decoder) throws {
