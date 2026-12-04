@@ -89,7 +89,7 @@ The installer merges its hooks into your `~/.claude/settings.json` without touch
 | Claude Code | nothing to do; uses whatever account Claude Code is signed in to on that machine | on |
 | Codex and ChatGPT on the Mac | nothing to do; reads the files the ChatGPT app and Codex write on the Mac, with no network access | on |
 | claude.ai conversations | "Sign in" in the panel's settings | off, **experimental** |
-| Dot's status (ChatGPT) | "Sign in" in the panel's settings | off, **experimental** |
+| Dot's status and ChatGPT conversations on the web or phone | "Sign in" in the panel's settings | off, **experimental** |
 | [CodeDen](https://github.com/htgabriel/codeden) | `--with codeden` on the machine where it runs (Node 22.13 or newer) | off |
 
 > [!WARNING]

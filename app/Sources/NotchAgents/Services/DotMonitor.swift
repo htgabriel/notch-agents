@@ -163,6 +163,49 @@ final class DotMonitor: NSObject, WKNavigationDelegate {
         onStatus?(status)
     }
 
+    // MARK: Conversations outside the app
+
+    private var chats: [String: Bool] = [:]
+    private var chatsNext = Date.distantPast
+
+    /// Answers received since the last call: conversation -> is it replying?
+    func takeChats() -> [String: Bool] { defer { chats = [:] }; return chats }
+
+    // The same question ChatGPT.app asks about a conversation it isn't streaming itself (format seen in its bundle).
+    private static let chatsScript = """
+    const opts = { cache: 'no-store', signal: AbortSignal.timeout(8000) };
+    const sr = await fetch('/api/auth/session', opts);
+    const session = sr.ok ? await sr.json() : {};
+    if (!session.accessToken) return { error: 'session ' + sr.status };
+    const account = (session.account || {}).id;
+    const headers = Object.assign({ Authorization: 'Bearer ' + session.accessToken }, account ? { 'ChatGPT-Account-ID': account } : {});
+    const out = { chats: {} };
+    await Promise.all(ids.map(async id => {
+      try {
+        const r = await fetch('/backend-api/conversation/' + encodeURIComponent(id) + '/stream_status', { ...opts, headers });
+        if (r.status === 404) out.chats[id] = false;
+        else if (!r.ok) out.error = 'stream_status ' + r.status;
+        else { const s = (await r.json()).status; if (typeof s === 'string') out.chats[id] = s === 'IS_STREAMING'; else out.error = 'stream_status format'; }
+      } catch (x) { out.error = 'stream_status ' + x.name; }
+    }));
+    return out;
+    """
+
+    /// Asks the server in the background, every 10 s at most (every 30 s after an error).
+    func checkChats(_ ids: [String]) {
+        guard ready, !ids.isEmpty, Date() >= chatsNext else { return }
+        chatsNext = Date().addingTimeInterval(10)
+        Task {
+            let r = try? await web.callAsyncJavaScript(Self.chatsScript, arguments: ["ids": ids], in: nil, contentWorld: .defaultClient) as? [String: Any]
+            let answers = r?["chats"] as? [String: Bool] ?? [:]
+            chats.merge(answers) { $1 }
+            Self.logger.info("ChatGPT conversations: \(answers.count) asked, \(answers.values.filter { $0 }.count) replying")
+            guard let error = r == nil ? "query failed" : r?["error"] as? String else { return }
+            chatsNext = Date().addingTimeInterval(30)
+            Self.logger.notice("ChatGPT conversations: \(error, privacy: .public)")
+        }
+    }
+
     /// Only the changes, and never the status text.
     private func log(_ s: String) {
         guard s != lastLog else { return }

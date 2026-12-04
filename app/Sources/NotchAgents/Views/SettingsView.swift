@@ -40,8 +40,8 @@ struct SettingsView: View {
             button(store.config.openai ? "Turn off" : "Turn on", destructive: store.config.openai) { store.setOpenAI(!store.config.openai) }
         }
         note("Experimental: the sign-ins below use the sites' internal APIs, which can stop working and may go against their terms. The session stays on this Mac.")
-        account("ChatGPT (Dot's status)", on: store.config.dotStatus, auth: store.dotAuth,
-                idle: store.config.openai ? "Starts when a Dot shows up" : "Needs Codex and ChatGPT turned on",
+        account("ChatGPT (Dot, web and phone)", on: store.config.dotStatus, auth: store.dotAuth,
+                idle: store.config.openai ? "Starts when a Dot or a conversation shows up" : "Needs Codex and ChatGPT turned on",
                 connect: store.loginToDot, disconnect: store.disconnectDot)
         account("claude.ai conversations", on: store.config.chats, auth: store.chatAuth, idle: "Connecting…",
                 connect: store.loginToChats, disconnect: store.disconnectChats)
