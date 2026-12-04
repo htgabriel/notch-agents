@@ -49,6 +49,8 @@ struct NotchView: View {
         .animation(spring, value: store.seen)
         .animation(spring, value: store.power)
         .animation(spring, value: store.muted)
+        .animation(spring, value: store.showSettings)
+        .animation(spring, value: store.removedMachines)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
     }
@@ -128,12 +130,16 @@ struct NotchView: View {
         }
     }
 
-    // Power and mute, in the corner of the open panel.
+    // Settings on the left; mute and power on the right.
     private var controls: some View {
         HStack(spacing: 2) {
             if !store.power {
                 Text("Notch is off. Click the notch to open this panel.")
                     .font(.system(size: 11)).foregroundStyle(.gray)
+            } else {
+                toggle(store.showSettings ? "chevron.left" : "gearshape.fill",
+                       store.showSettings ? "Back to the sessions" : "Machines and accounts",
+                       tint: .white.opacity(0.7)) { store.replyingTo = nil; store.confirmingStop = nil; store.showSettings.toggle() }
             }
             Spacer()
             if store.power {
@@ -151,7 +157,7 @@ struct NotchView: View {
             Image(systemName: name).font(.system(size: 11, weight: .semibold))
                 .frame(width: 24, height: 22).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundStyle(tint).help(help)
+        .buttonStyle(.plain).foregroundStyle(tint).help(help).accessibilityLabel(help)
     }
 
     @ViewBuilder private var panel: some View {
@@ -159,6 +165,19 @@ struct NotchView: View {
     }
 
     private var content: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if store.showSettings { SettingsView(store: store) } else { sessionList }
+            if let n = store.notice {
+                Text(n).font(.system(size: 11)).foregroundStyle(.orange)
+            }
+            // outside the scroll view: always at the bottom of the panel
+            Divider().overlay(Color.white.opacity(0.08)).padding(.top, 2)
+            controls
+        }
+        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
+    }
+
+    private var sessionList: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !store.connected {
                 Label("Can't reach the collector", systemImage: "wifi.slash")
@@ -212,18 +231,11 @@ struct NotchView: View {
                 .frame(height: min(rowsHeight ?? CGFloat(store.sessions.count) * 54, 360))
                 .onPreferenceChange(RowsHeight.self) { rowsHeight = $0 }
             }
-            if let n = store.notice {
-                Text(n).font(.system(size: 11)).foregroundStyle(.orange)
-            }
-            // outside the scroll view: always at the bottom of the panel
-            Divider().overlay(Color.white.opacity(0.08)).padding(.top, 2)
-            controls
         }
-        .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
     }
 }
 
-private struct RowsHeight: PreferenceKey {
+struct RowsHeight: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

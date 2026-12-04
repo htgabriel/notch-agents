@@ -28,6 +28,7 @@ final class ChatMonitor: NSObject, WKNavigationDelegate {
     private var ready = false
     private var wasGenerating = Set<String>()
     private let login: LoginWindow
+    private var loop: Task<Void, Never>?
     private static let base = URL(string: "https://claude.ai/robots.txt")!   // lightweight page on the claude.ai origin
 
     override init() {
@@ -43,12 +44,21 @@ final class ChatMonitor: NSObject, WKNavigationDelegate {
 
     func start() {
         web.load(URLRequest(url: Self.base))
-        Task {
-            while true {
+        loop = Task {
+            while !Task.isCancelled {
                 await poll()
                 try? await Task.sleep(nanoseconds: (wasGenerating.isEmpty ? 15 : 3) * 1_000_000_000)
             }
         }
+    }
+
+    func stop() {
+        onChats = nil; onFinished = nil; onAuth = nil
+        loop?.cancel()
+        ready = false
+        login.close()
+        web.navigationDelegate = nil
+        web.loadHTMLString("", baseURL: nil)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -160,6 +160,15 @@ test('--collector: generates the token once and keeps manual edits', { skip: pro
   assert.ok(second.includes('NOTCH_HOLD_MS=1000') && second.includes(/NOTCH_TOKEN=\w+/.exec(first)[0]) && second.includes('10.0.0.5'));
 });
 
+test('an update keeps the accounts turned off in the app', { skip: process.platform !== 'darwin' }, () => {
+  const home = tmp(), file = conf(home, 'config.json'), read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(setup(home, '--local', '--with', 'dot,claude-chats').status, 0);
+  assert.deepEqual([read().dotStatus, read().chats], [true, true]);
+  fs.writeFileSync(file, JSON.stringify({ ...read(), dotStatus: false }));
+  assert.equal(setup(home).status, 0);
+  assert.deepEqual([read().dotStatus, read().chats], [false, true]);
+});
+
 test('CodeDen: reads the database and sends titles to the collector', { skip: !hasSqlite() }, async () => {
   const home = tmp(), db = path.join(home, 'codeden.db');
   const { DatabaseSync } = require('node:sqlite');

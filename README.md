@@ -88,8 +88,8 @@ The installer merges its hooks into your `~/.claude/settings.json` without touch
 |---|---|---|
 | Claude Code | nothing to do; uses whatever account Claude Code is signed in to on that machine | on |
 | Codex and ChatGPT on the Mac | nothing to do; reads the files the ChatGPT app and Codex write on the Mac, with no network access | on |
-| claude.ai conversations | `./install.sh --with claude-chats`, then "Sign in to claude.ai" in the panel | off, **experimental** |
-| Dot's status and ChatGPT conversations on the web or phone | `./install.sh --with dot`, then "Sign in to ChatGPT" in the panel | off, **experimental** |
+| claude.ai conversations | "Sign in" in the panel's settings | off, **experimental** |
+| Dot's status and ChatGPT conversations on the web or phone | "Sign in" in the panel's settings | off, **experimental** |
 | [CodeDen](https://github.com/htgabriel/codeden) | `--with codeden` on the machine where it runs (Node 22.13 or newer) | off |
 
 > [!WARNING]
@@ -109,7 +109,12 @@ One claude.ai account and one ChatGPT account at a time. Claude Code sessions ca
 
 Codex, ChatGPT, Dot and claude.ai conversations can only be followed and opened.
 
-In the corner of the panel, the bell mutes alerts and the power button turns the notch off.
+At the bottom of the panel, the gear opens the settings, the bell mutes alerts and the power button turns the notch off.
+
+The settings list what is connected and let you change it on the spot:
+
+- **Machines:** "Remove" takes a machine out of this notch and sends its permission requests back to its own screen; "Add back" undoes it. The machine keeps sending to the collector, because all of them share one token. To disconnect it for good, run the installer there with `--uninstall`.
+- **Accounts:** sign in to claude.ai or ChatGPT, or disconnect, which also erases that sign-in from the app.
 
 **Ending and opening sessions on other machines** takes key-based ssh access and Python 3 on the other machine. Tell the app each machine's host in `~/.config/notch-agents/config.json` and reopen the app:
 

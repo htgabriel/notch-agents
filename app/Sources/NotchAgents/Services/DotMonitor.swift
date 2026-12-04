@@ -15,6 +15,7 @@ final class DotMonitor: NSObject, WKNavigationDelegate {
     private let web: WKWebView
     private let login: LoginWindow
     private var ready = false
+    private var loop: Task<Void, Never>?
     private var last: DotStatus?
     private var lastLog = ""
     private static let logger = Logger(subsystem: "io.github.htgabriel.notch-agents", category: "dot")
@@ -33,12 +34,22 @@ final class DotMonitor: NSObject, WKNavigationDelegate {
 
     func start() {
         web.load(URLRequest(url: Self.base))
-        Task {
-            while true {
+        loop = Task {
+            while !Task.isCancelled {
                 await poll()
                 try? await Task.sleep(nanoseconds: 2_000_000_000)   // only reads what the connection already received; no network traffic
             }
         }
+    }
+
+    /// Leaving the page also drops the live connection it keeps.
+    func stop() {
+        onStatus = nil; onAuth = nil
+        loop?.cancel()
+        ready = false
+        login.close()
+        web.navigationDelegate = nil
+        web.loadHTMLString("", baseURL: nil)
     }
 
     func showLogin() { login.show() }
@@ -48,7 +59,7 @@ final class DotMonitor: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { retry() }
     private func retry() {
         ready = false
-        Task { try? await Task.sleep(nanoseconds: 15_000_000_000); web.load(URLRequest(url: Self.base)) }
+        Task { try? await Task.sleep(nanoseconds: 15_000_000_000); guard loop?.isCancelled == false else { return }; web.load(URLRequest(url: Self.base)) }
     }
 
     // Subscribes to the live state of Dot's room, the same one the app uses to show "Thinking" (format seen in its bundle):
