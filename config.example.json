@@ -1,0 +1,10 @@
+{
+  "url": "http://127.0.0.1:8787",
+  "token": "same NOTCH_TOKEN as the collector",
+  "previousAfterMinutes": 15,
+  "openai": true,
+  "chats": false,
+  "dotStatus": false,
+  "sshHost": "user@collector-machine",
+  "sshHosts": { "my-pc": "user@my-pc" }
+}
