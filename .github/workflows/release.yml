@@ -1,0 +1,44 @@
+# Pushing a tag like v1.2.3 tests the project, builds the package with the app inside and publishes it.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The tag matches package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: node --test
+      - run: app/test.sh
+      - name: Build the package
+        run: |
+          npm pack
+          mv notch-agents-*.tgz notch-agents.tgz
+          shasum -a 256 notch-agents.tgz > notch-agents.tgz.sha256
+      - name: Check the package
+        run: |
+          mkdir "$RUNNER_TEMP/check" && tar -xzf notch-agents.tgz -C "$RUNNER_TEMP/check"
+          cd "$RUNNER_TEMP/check/package"
+          codesign --verify --strict app/NotchAgents.app
+          lipo app/NotchAgents.app/Contents/MacOS/NotchAgents -verify_arch arm64 x86_64
+          test "v$(node setup.js --version)" = "$GITHUB_REF_NAME"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo 'Install or update, on any machine:'
+            echo
+            echo '```bash'
+            echo "npx -y https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/notch-agents.tgz"
+            echo '```'
+            awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" notch-agents.tgz notch-agents.tgz.sha256 --title "$GITHUB_REF_NAME" --notes-file notes.md

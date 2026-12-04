@@ -1,11 +1,17 @@
 #!/usr/bin/env node
-// The notch-agents installer for macOS, Linux and Windows. Called by install.sh and install.ps1.
+// The notch-agents installer for macOS, Linux and Windows. Runs through npx (the released package) or, in a clone,
+// through install.sh and install.ps1.
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { parseArgs } = require('util');
 const hooks = require('./hooks/install-hooks.js');
 
-const HELP = `Usage: install.sh [options]        (on Windows: install.ps1 [options])
+const { version } = require('./package.json');
+const PACKAGED = !fs.existsSync(path.join(__dirname, 'install.sh'));   // the package doesn't bring install.sh
+const PACKAGE_URL = `https://github.com/htgabriel/notch-agents/releases/download/v${version}/notch-agents.tgz`;
+
+const HELP = `Notch Agents ${version}
+Usage: ${PACKAGED ? `npx ${PACKAGE_URL} [options]` : 'install.sh [options]        (on Windows: install.ps1 [options])'}
 
   no options             Mac: installs everything on this Mac (collector, hooks and notch app).
                          If already installed, updates it and keeps your previous choices.
@@ -21,6 +27,7 @@ const HELP = `Usage: install.sh [options]        (on Windows: install.ps1 [optio
   --no-app               doesn't install the notch app (a Mac that only sends sessions)
   --no-start             writes the files but doesn't touch services or the app
   --uninstall            removes hooks, services and app from this machine
+  --version
   --help`;
 
 const MAC = process.platform === 'darwin', WIN = process.platform === 'win32', LINUX = process.platform === 'linux';
@@ -153,6 +160,8 @@ function uninstall(live) {
 }
 
 async function main() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 20 || (major === 20 && minor < 6)) die(`Node ${process.versions.node} is too old; install 20.6 or newer: https://nodejs.org`);
   const argv = process.argv.slice(2);
   // --join takes two values, which parseArgs doesn't support
   let join = null;
@@ -161,9 +170,10 @@ async function main() {
   let o;
   try {
     const b = { type: 'boolean' }, s = { type: 'string' };
-    o = parseArgs({ args: argv, options: { local: b, collector: b, bind: s, port: s, name: s, follow: b, with: s, 'no-app': b, 'no-start': b, uninstall: b, help: b } }).values;
+    o = parseArgs({ args: argv, options: { local: b, collector: b, bind: s, port: s, name: s, follow: b, with: s, 'no-app': b, 'no-start': b, uninstall: b, version: b, help: b } }).values;
   } catch (e) { die(`${e.message}\n\n${HELP}`); }
   if (o.help) return console.log(HELP);
+  if (o.version) return console.log(version);
   if (!MAC && !LINUX && !WIN) die(`unsupported system: ${process.platform}`);
   if (o.uninstall) return uninstall(!o['no-start']);
   if (!!join + !!o.collector + !!o.local > 1) die('choose only one: --local, --collector or --join');
@@ -184,7 +194,6 @@ async function main() {
   const bad = extras.filter(x => !EXTRAS.includes(x));
   if (bad.length) die(`unknown extra: ${bad.join(', ')} (options: ${EXTRAS.join(', ')})`);
   if (!MAC && extras.some(x => x !== 'codeden')) die('claude-chats and dot belong to the notch app: install them on the Mac');
-  const [major, minor] = process.versions.node.split('.').map(Number);
   if (extras.includes('codeden') && (major < 22 || (major === 22 && minor < 13))) die(`the CodeDen integration needs Node 22.13 or newer (found: ${process.versions.node})`);
 
   const app = MAC && !(o['no-app'] ?? prev.noApp);
@@ -238,7 +247,7 @@ async function main() {
     writeJson(appFile, { ...appConf, url, token,
       ...(asked.includes('claude-chats') && { chats: true }), ...(asked.includes('dot') && { dotStatus: true }) });
     if (start) {
-      say('Building the notch app (the first time takes about a minute)…');
+      say(PACKAGED ? 'Installing the notch app…' : 'Building the notch app (the first time takes about a minute)…');
       const r = spawnSync('/bin/zsh', [path.join(__dirname, 'app', 'install.sh')], { stdio: 'inherit' });
       if (r.status !== 0) die('the app was not installed; see the message above. Collector and hooks are ready: fix it and run this again.');
     }
@@ -246,7 +255,8 @@ async function main() {
   writeJson(stateFile, { mode, name, follow, extras, noApp: MAC && !app, ...(mode === 'join' && { url, token }) });
 
   console.log('\nDone. New Claude Code sessions now show up in the notch.');
-  if (shared) console.log(`\nOn your other machines, run:\n  ./install.sh --join ${shared} ${token}\n  (Windows) .\\install.ps1 --join ${shared} ${token}\n\nThe token gives control over your sessions: treat it like a password.`);
+  const joinArgs = `--join ${shared} ${token}`;
+  if (shared) console.log(`\nOn your other machines, run:\n  ${PACKAGED ? `npx ${PACKAGE_URL} ${joinArgs}` : `./install.sh ${joinArgs}\n  (Windows) .\\install.ps1 ${joinArgs}`}\n\nThe token gives control over your sessions: treat it like a password.`);
 }
 function claudeBin() {
   const r = run('/bin/sh', '-lc', 'command -v claude');

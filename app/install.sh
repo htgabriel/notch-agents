@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Builds NotchAgents.app, installs it in /Applications and registers it to open at login.
-# Usually called by the root install.sh, which also takes care of the collector and the hooks.
+# Installs NotchAgents.app in /Applications and registers it to open at login.
+# Usually called by setup.js, which also takes care of the collector and the hooks.
+# From a clone it builds the app; the released package already brings it built.
 # Usage: app/install.sh              installs or updates
 #        app/install.sh uninstall    removes the app and its login item
 set -euo pipefail
@@ -12,8 +13,9 @@ AGENT=~/Library/LaunchAgents/$ID.plist
 DOMAIN=gui/$(id -u)
 
 if [[ "${1:-}" != uninstall ]]; then
-  xcrun --find swift >/dev/null 2>&1 || { echo "Apple's Command Line Tools are missing. Run: xcode-select --install" >&2; exit 1; }
-  swift build -c release      # before touching what is installed: if it fails, the current app stays
+  # before touching what is installed: if it fails, the current app stays
+  if [[ -d Sources ]]; then ./build.sh; fi
+  codesign --verify NotchAgents.app
 fi
 
 launchctl bootout $DOMAIN/$ID 2>/dev/null || true
@@ -32,31 +34,8 @@ if [[ "${1:-}" == uninstall ]]; then
   exit 0
 fi
 
-VERSION=$(date +%Y.%m.%d)
-
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-cp .build/release/NotchAgents "$APP/Contents/MacOS/NotchAgents"
-cat > "$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>$ID</string>
-  <key>CFBundleName</key><string>NotchAgents</string>
-  <key>CFBundleDisplayName</key><string>Notch Agents</string>
-  <key>CFBundleExecutable</key><string>NotchAgents</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$VERSION</string>
-  <key>CFBundleVersion</key><string>$VERSION</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Brings forward the terminal tab where the Claude Code session is open.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Connects to the notch-agents collector on your private network.</string>
-  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
-</dict></plist>
-EOF
-codesign --force --sign - "$APP"
+ditto NotchAgents.app "$APP"
 
 # Opens at login and reopens if it crashes. To remove it for good: app/install.sh uninstall
 mkdir -p ~/Library/LaunchAgents

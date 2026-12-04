@@ -568,10 +568,8 @@ final class Store: ObservableObject {
         switch s.source {
         case "mac": return await SessionTerminator.local(id: s.id)
         case "vps":
-            // The agent may run as another user (the transcript's owner); that takes passwordless sudo.
             guard let path = s.transcriptPath, let host = config.sshHost ?? s.host else { return .unreachable }
-            let p = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-            return await SessionTerminator.remote(id: s.id, host: host, command: "if [ -O \(p) ]; then python3 -; else u=$(sudo -n stat -c %U \(p)) && sudo -n -H -u \"$u\" python3 -; fi")
+            return await SessionTerminator.remote(id: s.id, host: host, command: TerminalScript.pythonAsOwner(of: path))
         default:
             guard let host = config.sshHosts[s.source] else { return .unreachable }
             return await SessionTerminator.remote(id: s.id, host: host, command: s.onWindows ? "python -" : "python3 -")
@@ -622,33 +620,15 @@ final class Store: ObservableObject {
             NSWorkspace.shared.open(URL(string: "https://claude.ai/code")!)
             return
         }
-        let quote: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        let script: String
-        if s.source == "vps" {
-            // Only follows the turn's transcript, without touching it. If it belongs to another user, reads it through passwordless sudo.
-            guard let path = s.transcriptPath else { flash("No transcript to follow yet"); return }
-            let host = config.sshHost ?? s.host ?? "vps"
-            let tz = quote(TimeZone.current.identifier)
-            // login shell: node from nvm and the like is only in PATH this way
-            let inner = "p=\(quote(path)); w=\"$HOME/.local/share/notch-agents/collector/watch.js\"; [ -f \"$w\" ] || w=/opt/notch-agents/collector/watch.js; "
-                + "if [ -r \"$p\" ]; then TZ=\(tz) exec node \"$w\" \"$p\"; else exec sudo -n -u \"$(sudo -n stat -c %U \"$p\")\" env TZ=\(tz) node \"$w\" \"$p\"; fi"
-            let remote = "exec \"${SHELL:-/bin/sh}\" -lc \(quote(inner))"
-            let title = s.title.filter { $0.isLetter || $0.isNumber || "-_. ".contains($0) }
-            script = "#!/bin/zsh\nprintf '\\e]0;\(title) — following\\a'\nexec ssh -t \(quote(host)) \(quote(remote))\n"
-        } else if s.source != "mac" {
-            // Another machine: resumes the session in a terminal over ssh. On Windows, the remote shell must be PowerShell.
-            guard let host = config.sshHosts[s.source] else { flash("No ssh host configured for \(s.source)"); return }
-            let ps: (String) -> String = { "'" + $0.replacingOccurrences(of: "'", with: "''") + "'" }
-            let remote = s.onWindows
-                ? "Set-Location -LiteralPath \(ps(s.cwd ?? "~")); claude --resume \(ps(s.id))"
-                : "exec \"${SHELL:-/bin/sh}\" -lc " + quote("cd \(quote(s.cwd ?? ".")) && claude --resume \(quote(s.id))")
-            script = "#!/bin/zsh\nexec ssh -t \(quote(host)) \(quote(remote))\n"
-        } else {
+        if s.source == "mac" {
             // Local session: goes straight to the conversation, in the Claude app or in the terminal where it is open.
             if let d = LocalSession.desktop(cliId: s.id), LocalSession.openInDesktop(d) { return }
             if let p = LocalSession.process(cliId: s.id), LocalSession.focusTerminal(of: p.pid) { return }
-            // Not open anywhere: resume it in a new terminal.
-            script = "#!/bin/zsh\ncd \(quote(s.cwd ?? NSHomeDirectory())) && claude --resume \(quote(s.id))\n"
+        }
+        let script: String
+        switch TerminalScript.open(s, config) {
+        case .success(let text): script = text
+        case .failure(let problem): flash(problem.message); return
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("notch-\(s.id.prefix(8)).command")
         do {

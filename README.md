@@ -12,62 +12,47 @@ Claude Code (Mac, Linux, Windows) ──HTTP hooks──▶ collector (Node) ─
                                   ◀── approve, deny, reply, stop ──────┘
 ```
 
-**Contents:** [Requirements](#requirements) · [Installation](#installation) · [Accounts and services](#accounts-and-services) · [What you can do](#what-you-can-do) · [Configuration](#configuration) · [Security](#security) · [Troubleshooting](#troubleshooting) · [Development](#development)
+**Contents:** [Quick start](#quick-start) · [Several machines](#several-machines) · [Options](#options) · [Accounts and services](#accounts-and-services) · [What you can do](#what-you-can-do) · [Configuration](#configuration) · [Security](#security) · [Troubleshooting](#troubleshooting) · [Contributing](CONTRIBUTING.md)
 
-## Requirements
+## Quick start
 
-- **To see the notch:** a Mac with macOS 14 or newer. Without a physical notch, a pill appears at the top of the screen.
-- **On every machine:** [Node.js](https://nodejs.org) 20.6 or newer and [Claude Code](https://code.claude.com).
-- **On the Mac running the app:** Apple's Command Line Tools (`xcode-select --install`). The app is built on your machine because it isn't signed with a developer account.
-
-Linux and Windows have no screen of their own: their sessions show up in the Mac's notch.
-
-## Installation
-
-On any machine, start with:
+You need a Mac with macOS 14 or newer, [Node.js](https://nodejs.org) 20.6 or newer and [Claude Code](https://code.claude.com). Then run:
 
 ```bash
-git clone https://github.com/htgabriel/notch-agents.git
-cd notch-agents
+npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz
 ```
 
-### A single Mac
+That's all for a single Mac. Start a Claude Code session, or send a prompt in one that is already open, and it shows up in the notch. On a Mac without a physical notch, a pill appears at the top of the screen.
 
-```bash
-./install.sh
-```
+**What it installs:** the notch app in `/Applications`, which opens at login; the collector, a small background service listening on this Mac only; and hooks in `~/.claude/settings.json`. Your existing hooks stay as they are, and the file is backed up first.
 
-This installs the collector (listening on this Mac only), the Claude Code hooks and the app, which opens at login. There is nothing else to configure.
+**To update**, run the command of the [latest release](https://github.com/htgabriel/notch-agents/releases/latest). It repeats your last choices. **To uninstall**, add `--uninstall` to the command.
 
-### Several machines
+The app is built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository, but it isn't signed with an Apple developer account. If you would rather build it yourself, install Apple's Command Line Tools (`xcode-select --install`) and run `./install.sh` in a clone, with the same options.
 
-One machine that stays on, Mac or Linux, hosts the collector. The others connect to it. Use a private network between them; [Tailscale](https://tailscale.com) is the easiest way, and the installer finds its IP by itself.
+## Several machines
+
+One machine that stays on, Mac or Linux, hosts the collector. The others connect to it, and all their sessions show up in your Mac's notch. Linux and Windows have no screen of their own.
+
+Use a private network between them; [Tailscale](https://tailscale.com) is the easiest way, and the installer finds its IP by itself.
 
 **1. On the collector's machine** (a VPS, for example):
 
 ```bash
-./install.sh --collector
+npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz --collector
 ```
 
-Without Tailscale, give the private network IP: `--bind 10.0.0.5`. At the end, the installer prints the exact command, with address and token, to run on the other machines.
+Without Tailscale, give the private network IP: `--bind 10.0.0.5`.
 
-**2. On the Mac with the notch and on any other Mac or Linux machine:**
+**2. On every other machine**, Mac, Linux or Windows, run the command the first step printed at the end. It looks like this:
 
 ```bash
-./install.sh --join http://COLLECTOR-IP:8787 TOKEN
+npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz --join http://COLLECTOR-IP:8787 TOKEN
 ```
 
-On a Mac that only sends sessions, without the notch, add `--no-app`.
+On a Mac that only sends sessions, without the notch, add `--no-app`. WSL counts as another machine: run the command inside it too, with a different `--name`.
 
-**3. On Windows** (PowerShell):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 --join http://COLLECTOR-IP:8787 TOKEN
-```
-
-WSL counts as another machine: run `install.sh` inside it, with a different `--name`.
-
-### Options
+## Options
 
 | Option | What it does |
 |---|---|
@@ -77,10 +62,7 @@ WSL counts as another machine: run `install.sh` inside it, with a different `--n
 | `--with LIST` | enables extras: `codeden`, `claude-chats`, `dot` (see below) |
 | `--local` | takes a Mac back to single-machine mode |
 | `--uninstall` | removes hooks, services and app |
-
-**To update:** `git pull` and run the installer again, without options. It repeats your last choices.
-
-The installer merges its hooks into your `~/.claude/settings.json` without touching the ones already there, and backs the file up first.
+| `--help` | all the options |
 
 ## Accounts and services
 
@@ -156,35 +138,9 @@ In `config.json`, `previousAfterMinutes` sets how many minutes a stopped session
 
 Cloud sessions (claude.ai/code) don't show up yet.
 
-## Development
+## Contributing
 
-```bash
-node --test                                                         # collector, hooks and installer, in temporary folders
-app/test.sh                                                         # the app's rules
-NOTCH_TOKEN=dev NOTCH_DATA=/tmp/notch node collector/collector.js   # test collector
-test/simulate.sh sessions                                           # fake sessions in the test collector
-```
-
-To see them in a development build of the app, create a `config.json` with the URL and the token `dev`, then run `NOTCH_CONFIG=/path/to/config.json swift run --package-path app`.
-
-```
-app/                        notch app (Swift, no dependencies)
-  Sources/NotchAgents/
-    App.swift, Store.swift  the window over the notch, and the state behind it
-    Models/                 sessions and configuration
-    Services/               where sessions come from and how they are opened or ended
-    Views/                  the panel
-  tests/                    standalone test programs, run by app/test.sh
-collector/                  collector (Node, no dependencies)
-hooks/                      merges the hooks into Claude Code's settings.json
-integrations/               send titles and states from other programs to the collector
-test/                       collector and installer tests, and the session simulator
-setup.js                    installer; install.sh and install.ps1 only check Node and call it
-```
-
-Another program can name the sessions: `POST /titles` with `{"source": "machine-name", "records": [{"id": "<session_id>", "title": "…", "status": "idle", "app": "My app"}]}`. `app` is optional and shows next to the machine name. See [integrations/codeden/send.js](integrations/codeden/send.js).
-
-Issues and pull requests are welcome, in English please.
+Issues and pull requests are welcome, in English please. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to run the project, how the code is organized and how to send titles from another program.
 
 ## License
 
