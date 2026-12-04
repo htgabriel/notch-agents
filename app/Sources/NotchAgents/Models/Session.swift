@@ -28,6 +28,7 @@ struct Session: Decodable, Identifiable, Equatable {
     let cwd: String?
     let project: String?
     let label: String?        // title given by the collector (e.g. a CodeDen conversation)
+    var app: String? = nil    // program that manages the session, when an integration says so (e.g. "CodeDen")
     let transcriptPath: String?
     var status: String    // running | waiting | idle | done | error
     let lastPrompt: String?
@@ -40,6 +41,8 @@ struct Session: Decodable, Identifiable, Equatable {
     let idleSince: Double?       // when it stopped
 
     var title: String { label ?? project ?? String(id.prefix(8)) }
+    /// The row's badge: the machine and, when known, the program: "PC · CodeDen".
+    var badge: String { source.uppercased() + (app.map { " · \($0)" } ?? "") }
     var isActive: Bool { status == "running" || status == "waiting" }
     var turnStart: Date { Date(timeIntervalSince1970: (turnStartedAt ?? startedAt) / 1000) }
     var stopped: Date { Date(timeIntervalSince1970: (idleSince ?? updatedAt) / 1000) }

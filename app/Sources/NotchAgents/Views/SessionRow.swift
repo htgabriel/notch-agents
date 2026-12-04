@@ -14,7 +14,7 @@ struct SessionRow: View {
                     HStack(spacing: 6) {
                         Text(store.title(for: s)).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                         if s.source != "dot" {   // the title is already "Dot"
-                            Text(s.source.uppercased())
+                            Text(s.badge)
                                 .font(.system(size: 8, weight: .bold))
                                 .padding(.horizontal, 4).padding(.vertical, 1)
                                 .background(Color.white.opacity(0.14), in: Capsule())

@@ -21,4 +21,11 @@ let start = Date(timeIntervalSince1970: 0)
 func label(_ seconds: Double, _ status: String) -> String { s("a", turn: 0, touched: 0, status: status).timeLabel(at: start.addingTimeInterval(seconds)) }
 check(label(42, "running") == "42s" && label(720, "running") == "12m" && label(3900, "running") == "1h 5m", "how long the turn has been running")
 check(label(5, "idle") == "stopped just now" && label(720, "done") == "finished 12m ago" && label(7500, "error") == "failed 2h ago", "how long ago it stopped")
+
+// The row's badge, from the collector's JSON
+func badge(_ app: String) -> String? {
+    let json = #"{"id":"a","source":"pc","status":"idle","startedAt":0,"updatedAt":0\#(app)}"#
+    return (try? JSONDecoder().decode(Session.self, from: Data(json.utf8)))?.badge
+}
+check(badge("") == "PC" && badge(#","app":"CodeDen""#) == "PC · CodeDen", "the program shows next to the machine")
 finish()

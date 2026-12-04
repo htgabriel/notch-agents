@@ -72,7 +72,7 @@ function handleTitles(body) {
   if (!source || !Array.isArray(body.records)) return false;
   const byId = new Map(), byFolder = [];
   for (const r of body.records.slice(0, 5000)) {
-    const rec = { id: r.id || null, title: clip(r.title, 200), status: r.status || null };
+    const rec = { id: r.id || null, title: clip(r.title, 200), status: r.status || null, app: clip(r.app, 40) };
     if (!rec.title) continue;
     if (rec.id && (!byId.has(rec.id) || rec.status)) byId.set(rec.id, rec);
     if (r.folder) byFolder.push([String(r.folder).toLowerCase(), rec]);
@@ -88,7 +88,7 @@ function withTitle(s) {
   const own = t.byId.get(s.id);
   const rec = own || t.byFolder.find(([f]) => cwd === f || cwd.startsWith(f + '/') || cwd.startsWith(f + '\\'))?.[1];
   if (!rec) return s;
-  const out = { ...s, label: s.label || rec.title };
+  const out = { ...s, label: s.label || rec.title, ...(rec.app && { app: rec.app }) };
   if (!isActive(s) || !rec.status || Date.now() - t.at > STATUS_TTL) return out;
   if (!own && rec.id && rec.id !== s.id) out.status = 'done';   // the conversation already moved on to another session
   else if (['stopped', 'completed'].includes(rec.status)) out.status = 'done';
