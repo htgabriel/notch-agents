@@ -184,7 +184,7 @@ actor OpenAIReader {
     private var answering: [String: Double] = [:]   // ChatGPT conversation -> when it started replying
     private var answered: [String: Double] = [:]    // ChatGPT conversation -> when it finished, as seen by this app
     private var remote: [String: Double] = [:]      // replying outside the app -> when the server last confirmed it (also in `answering`)
-    private var settled: [String: Double] = [:]     // not replying, according to the server -> the conversation's update time back then
+    private var settled: [String: Double] = [:]     // not replying -> when the server said so
     private var threadRows: [[String: Any]] = []    // last good read: a momentarily busy database doesn't clear the list
     private var chatRows: [[String: Any]] = []
 
@@ -255,31 +255,30 @@ actor OpenAIReader {
 
     private static func updated(_ row: [String: Any]) -> Double { ((row["source_updated_at"] as? NSNumber)?.doubleValue ?? 0) * 1000 }
 
-    /// Conversations only the server knows about: the ones replying outside the app and the recent ones that changed since the last answer.
+    /// Conversations only the server knows about: the ones replying outside the app and the latest ones, again and again:
+    /// the local update time only changes when a reply ends, so it doesn't tell that a new one started.
     func unknownChats(now: Double = Date().timeIntervalSince1970 * 1000) -> [String] {
-        let recent = chatRows.filter { r in
+        let recent = chatRows.prefix(5).filter { r in
             guard let id = r["thread_id"] as? String, answering[id] == nil else { return false }
-            let updated = Self.updated(r)
-            return now - updated < 3 * Self.hour && settled[id] != updated
+            let age = now - Self.updated(r)
+            return age < 24 * Self.hour && now - (settled[id] ?? 0) >= (age < 0.5 * Self.hour ? 10_000 : 30_000)
         }
-        return remote.keys.sorted() + recent.prefix(5).compactMap { $0["thread_id"] as? String }
+        return remote.keys.sorted() + recent.compactMap { $0["thread_id"] as? String }
     }
 
     private func applyStreaming(_ streaming: [String: Bool], _ now: Double) {
         for (id, on) in streaming {
-            let updated = chatRows.first { $0["thread_id"] as? String == id }.map(Self.updated)
             if on {
-                if answering[id] == nil { answering[id] = updated ?? now; answered[id] = nil }
+                if answering[id] == nil { answering[id] = now; answered[id] = nil }
                 remote[id] = now
             } else {
                 if remote.removeValue(forKey: id) != nil { answering[id] = nil; answered[id] = now }
-                // Just changed: the reply may not have started yet, so ask again.
-                if let updated, now - updated > 60_000 { settled[id] = updated }
+                settled[id] = now
             }
         }
         // The server stopped answering: no way to tell whether the reply is ready.
         for (id, at) in remote where now - at > 60_000 { remote[id] = nil; answering[id] = nil }
-        settled = settled.filter { now - $0.value < 3 * Self.hour }
+        settled = settled.filter { now - $0.value < 60_000 }
     }
 
     private func chatgpt(_ now: Double, appRunning: Bool, streaming: [String: Bool]) -> [Session] {
