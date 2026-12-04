@@ -177,7 +177,7 @@ test/                       collector and installer tests, and the session simul
 setup.js                    installer; install.sh and install.ps1 only check Node and call it
 ```
 
-Another program can name the sessions: `POST /titles` with `{"source": "machine-name", "records": [{"id": "<session_id>", "title": "…", "status": "idle"}]}`. See [integrations/codeden/send.js](integrations/codeden/send.js).
+Another program can name the sessions: `POST /titles` with `{"source": "machine-name", "records": [{"id": "<session_id>", "title": "…", "status": "idle", "app": "My app"}]}`. `app` is optional and shows next to the machine name. See [integrations/codeden/send.js](integrations/codeden/send.js).
 
 Issues and pull requests are welcome, in English please.
 

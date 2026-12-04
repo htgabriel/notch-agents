@@ -96,9 +96,10 @@ test('integration titles name sessions and fix their state', async () => {
   await hook('t1', 'UserPromptSubmit', { cwd: 'C:\\proj\\api\\src' }, 'my-pc');
   await hook('t2', 'UserPromptSubmit', { cwd: 'C:\\other' }, 'my-pc');
   await call('POST', '/titles', { source: 'my-pc', records: [
-    { id: 't1', title: 'New API', status: 'running', folder: 'C:\\proj\\api' }, { id: 't2', title: 'Other', status: 'stopped' }] });
+    { id: 't1', title: 'New API', status: 'running', folder: 'C:\\proj\\api' }, { id: 't2', title: 'Other', status: 'stopped', app: 'CodeDen' }] });
   assert.deepEqual([(await get('t1')).label, (await get('t1')).status], ['New API', 'running']);
   assert.deepEqual([(await get('t2')).label, (await get('t2')).status], ['Other', 'done']);
+  assert.deepEqual([(await get('t1')).app, (await get('t2')).app], [undefined, 'CodeDen']);
   assert.equal((await call('POST', '/titles', {})).status, 400);
 });
 
@@ -173,6 +174,7 @@ test('CodeDen: reads the database and sends titles to the collector', { skip: !h
     p.on('exit', res);
   });
   assert.equal(r, 0);
-  assert.deepEqual([(await get('cd1')).label, (await get('cd1')).status], ['CodeDen conversation', 'idle']);
+  const s = await get('cd1');
+  assert.deepEqual([s.label, s.status, s.app], ['CodeDen conversation', 'idle', 'CodeDen']);
 });
 function hasSqlite() { try { require('node:sqlite'); return true; } catch { return false; } }

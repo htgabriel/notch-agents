@@ -18,7 +18,7 @@ function codeden() {
   try {
     return db.prepare(`select resume_token, title, purpose, status, worktree_path, cwd from sessions
                        where updated_at > strftime('%Y-%m-%dT%H:%M:%S', 'now', '-30 days')`).all()
-      .map(r => ({ id: r.resume_token, title: (r.title || r.purpose || '').trim(), status: r.status, folder: r.worktree_path || r.cwd }))
+      .map(r => ({ id: r.resume_token, title: (r.title || r.purpose || '').trim(), status: r.status, folder: r.worktree_path || r.cwd, app: 'CodeDen' }))
       .filter(r => r.title);
   } finally { db.close(); }
 }
