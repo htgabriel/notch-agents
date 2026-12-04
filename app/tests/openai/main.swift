@@ -132,6 +132,31 @@ check(r["dot:room"]?.status == "idle", "a Dot notification counts as a reply")
 sql("sqlite/codex.db", "INSERT INTO active_chat_turns VALUES ('g1',\(Int(now)))")
 r = await snapshot(app: false)
 check(r["chatgpt:g1"]?.status != "running", "with ChatGPT closed, nothing is replying")
+
+// A conversation on the web: not in `active_chat_turns`, only the server knows.
+sql("sqlite/codex.db", "DELETE FROM active_chat_turns; INSERT INTO local_thread_catalog VALUES ('chatgpt:c:u','web','Web',\(now / 1000 - 120),0,NULL)")
+func web(_ s: [String: Bool] = [:], app: Bool = true, after: Double = 0) async -> Session? {
+    await reader.read(appRunning: app, streaming: s, now: now + after * 1000).first { $0.id == "chatgpt:web" }
+}
+var w = await web()
+var ask = await reader.unknownChats(now: now)
+check(w?.status == "done" && ask.contains("web") && !ask.contains("g2"), "web: asks the server about recent conversations only")
+w = await web(["web": true])
+check(w?.status == "running" && w?.turnStartedAt == w?.startedAt, "web: replying, since the conversation changed")
+w = await web(app: false, after: 20)
+check(w?.status == "running", "web: keeps replying between answers and with ChatGPT closed")
+w = await web(["web": false], after: 30)
+check(w?.status == "idle" && w?.subtitle == "Reply ready", "web: finished")
+ask = await reader.unknownChats(now: now + 30_000)
+check(!ask.contains("web"), "web: doesn't ask again until the conversation changes")
+sql("sqlite/codex.db", "UPDATE local_thread_catalog SET source_updated_at = \(now / 1000 + 40) WHERE thread_id = 'web'")
+_ = await web(after: 41)
+ask = await reader.unknownChats(now: now + 41_000)
+check(ask.contains("web"), "web: asks again when it changes")
+_ = await web(["web": true], after: 42)
+w = await web(after: 110)
+check(w?.status == "done", "web: with no answer from the server for 1 min, neither replying nor ready")
+
 let empty = await OpenAIReader(home: root.appendingPathComponent("nothing"), logs: root.appendingPathComponent("nothing")).read(appRunning: true)
 check(empty.isEmpty, "a Mac without ChatGPT or Codex")
 

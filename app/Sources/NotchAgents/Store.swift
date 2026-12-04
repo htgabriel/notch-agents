@@ -104,15 +104,17 @@ final class Store: ObservableObject {
         let reader = OpenAIReader()
         while true {
             let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: Self.chatGPTApp).isEmpty
-            applyOpenAI(await reader.read(appRunning: appRunning, dotStatus: dotStatus))
-            if config.dotStatus, dotMonitor == nil, openAIAll.contains(where: { $0.source == "dot" }) { startDot() }
+            applyOpenAI(await reader.read(appRunning: appRunning, dotStatus: dotStatus, streaming: dotMonitor?.takeChats() ?? [:]))
+            dotMonitor?.checkChats(await reader.unknownChats())
+            if config.dotStatus, dotMonitor == nil, openAIAll.contains(where: { $0.source == "dot" || $0.id.hasPrefix("chatgpt:") }) { startDot() }
             let inFront = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.chatGPTApp
             let busy = inFront || openAISessions.contains(where: \.isActive)
             try? await Task.sleep(nanoseconds: (busy ? 3 : 6) * 1_000_000_000)
         }
     }
 
-    // Dot's real status: only once a Dot shows up in the list, so people who don't use it never see a sign-in prompt.
+    // Real status of Dot and of ChatGPT conversations outside the app: only once one of them shows up in the list,
+    // so people who don't use them never see a sign-in prompt.
     @Published var dotLoginNeeded = false
     private var dotMonitor: DotMonitor?
     private var dotStatus: DotStatus?

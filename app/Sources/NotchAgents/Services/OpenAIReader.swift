@@ -7,7 +7,8 @@ import SQLite3
 // cookie, token or network. These are internal formats (as of the December 2026 version): if they change, the
 // rows disappear from the panel and the rest of the app keeps working.
 //   Codex    ~/.codex/state_N.sqlite (list) + each session's .jsonl rollout (state)
-//   ChatGPT  ~/.codex/sqlite/codex.db: `local_thread_catalog` (list) and `active_chat_turns` (replying now)
+//   ChatGPT  ~/.codex/sqlite/codex.db: `local_thread_catalog` (list) and `active_chat_turns` (replying now, in the app only;
+//            for conversations on the web or the phone, `DotMonitor` asks the server)
 //   Dot      ~/Library/Logs/com.openai.codex: send and receive events, without the message text
 
 /// State of a Codex session, built line by line from its rollout.
@@ -182,6 +183,8 @@ actor OpenAIReader {
     private var rooms: [String: DotRoom] = [:]
     private var answering: [String: Double] = [:]   // ChatGPT conversation -> when it started replying
     private var answered: [String: Double] = [:]    // ChatGPT conversation -> when it finished, as seen by this app
+    private var remote: [String: Double] = [:]      // replying outside the app -> when the server last confirmed it (also in `answering`)
+    private var settled: [String: Double] = [:]     // not replying, according to the server -> the conversation's update time back then
     private var threadRows: [[String: Any]] = []    // last good read: a momentarily busy database doesn't clear the list
     private var chatRows: [[String: Any]] = []
 
@@ -195,8 +198,9 @@ actor OpenAIReader {
     private static let hour = 3_600_000.0
 
     /// `appRunning`: with ChatGPT.app closed, "replying" in the database is left over from a previous run.
-    func read(appRunning: Bool, dotStatus: DotStatus? = nil, now: Double = Date().timeIntervalSince1970 * 1000) -> [Session] {
-        codex(now) + chatgpt(now, appRunning: appRunning) + dot(now, appRunning: appRunning, status: dotStatus.flatMap { $0.valid(at: now) ? $0 : nil })
+    /// `streaming`: new answers from the server about the conversations in `unknownChats` (is it replying?).
+    func read(appRunning: Bool, dotStatus: DotStatus? = nil, streaming: [String: Bool] = [:], now: Double = Date().timeIntervalSince1970 * 1000) -> [Session] {
+        codex(now) + chatgpt(now, appRunning: appRunning, streaming: streaming) + dot(now, appRunning: appRunning, status: dotStatus.flatMap { $0.valid(at: now) ? $0 : nil })
     }
 
     // MARK: Codex
@@ -249,10 +253,40 @@ actor OpenAIReader {
 
     // MARK: ChatGPT
 
-    private func chatgpt(_ now: Double, appRunning: Bool) -> [Session] {
+    private static func updated(_ row: [String: Any]) -> Double { ((row["source_updated_at"] as? NSNumber)?.doubleValue ?? 0) * 1000 }
+
+    /// Conversations only the server knows about: the ones replying outside the app and the recent ones that changed since the last answer.
+    func unknownChats(now: Double = Date().timeIntervalSince1970 * 1000) -> [String] {
+        let recent = chatRows.filter { r in
+            guard let id = r["thread_id"] as? String, answering[id] == nil else { return false }
+            let updated = Self.updated(r)
+            return now - updated < 3 * Self.hour && settled[id] != updated
+        }
+        return remote.keys.sorted() + recent.prefix(5).compactMap { $0["thread_id"] as? String }
+    }
+
+    private func applyStreaming(_ streaming: [String: Bool], _ now: Double) {
+        for (id, on) in streaming {
+            let updated = chatRows.first { $0["thread_id"] as? String == id }.map(Self.updated)
+            if on {
+                if answering[id] == nil { answering[id] = updated ?? now; answered[id] = nil }
+                remote[id] = now
+            } else {
+                if remote.removeValue(forKey: id) != nil { answering[id] = nil; answered[id] = now }
+                // Just changed: the reply may not have started yet, so ask again.
+                if let updated, now - updated > 60_000 { settled[id] = updated }
+            }
+        }
+        // The server stopped answering: no way to tell whether the reply is ready.
+        for (id, at) in remote where now - at > 60_000 { remote[id] = nil; answering[id] = nil }
+        settled = settled.filter { now - $0.value < 3 * Self.hour }
+    }
+
+    private func chatgpt(_ now: Double, appRunning: Bool, streaming: [String: Bool]) -> [Session] {
+        applyStreaming(streaming, now)
         let db = home.appendingPathComponent("sqlite/codex.db").path
         if !appRunning {
-            answering = [:]   // closed halfway: no way to say the reply is ready
+            answering = answering.filter { remote[$0.key] != nil }   // closed halfway: no way to say the reply is ready
         } else if let rows = SQLite.rows(db, "SELECT thread_id, observed_at_ms FROM active_chat_turns") {
             var active: [String: Double] = [:]
             for r in rows {
@@ -261,7 +295,7 @@ actor OpenAIReader {
                 active[id] = at
             }
             for (id, at) in active where answering[id] == nil { answering[id] = at; answered[id] = nil }
-            for id in Array(answering.keys) where active[id] == nil { answering[id] = nil; answered[id] = now }
+            for id in Array(answering.keys) where active[id] == nil && remote[id] == nil { answering[id] = nil; answered[id] = now }
         }
         answered = answered.filter { now - $0.value < 24 * Self.hour }
 
@@ -272,7 +306,7 @@ actor OpenAIReader {
         var out: [Session] = [], listed = Set<String>()
         for r in chatRows {
             guard let id = r["thread_id"] as? String, listed.insert(id).inserted else { continue }
-            let updated = ((r["source_updated_at"] as? NSNumber)?.doubleValue ?? 0) * 1000
+            let updated = Self.updated(r)
             let unread = (r["chatgpt_async_status"] as? NSNumber)?.intValue == 4   // long task with an unread reply
             out.append(contentsOf: chat(id, (r["display_title"] as? String)?.oneLine, r["host_id"] as? String, updated, unread, now))
         }
