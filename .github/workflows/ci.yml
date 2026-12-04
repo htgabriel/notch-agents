@@ -24,10 +24,15 @@ jobs:
       - if: runner.os == 'Windows'
         shell: powershell
         run: .\install.ps1 --help
+      - name: The package runs through npx (without the app, which only a Mac builds)
+        shell: bash
+        run: |
+          npm pack --ignore-scripts
+          mkdir ../package && mv notch-agents-*.tgz ../package/notch-agents.tgz
+          cd ../package && npx -y ./notch-agents.tgz --help
   app:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: swift build -c release
-        working-directory: app
+      - run: app/build.sh
       - run: app/test.sh

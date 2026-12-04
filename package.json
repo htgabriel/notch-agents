@@ -1,0 +1,18 @@
+{
+  "name": "notch-agents",
+  "version": "1.0.0",
+  "description": "Your coding agents in the Mac's notch: follow, approve and reply to Claude Code sessions on any machine",
+  "keywords": ["claude-code", "codex", "chatgpt", "notch", "macos", "agents"],
+  "homepage": "https://github.com/htgabriel/notch-agents#readme",
+  "bugs": "https://github.com/htgabriel/notch-agents/issues",
+  "repository": { "type": "git", "url": "git+https://github.com/htgabriel/notch-agents.git" },
+  "license": "MIT",
+  "author": "Gabriel Henrique (https://github.com/htgabriel)",
+  "bin": { "notch-agents": "setup.js" },
+  "files": ["setup.js", "hooks", "collector", "integrations", "app/install.sh", "app/NotchAgents.app"],
+  "engines": { "node": ">=20.6" },
+  "scripts": {
+    "test": "node --test",
+    "prepack": "app/build.sh --universal"
+  }
+}

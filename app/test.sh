@@ -11,4 +11,5 @@ t feed $S/Services/Feed.swift $S/Models/Config.swift
 t config $S/Models/Config.swift
 t order $SESSION
 t terminate $S/Services/SessionTerminator.swift
+t terminal $SESSION $S/Models/Config.swift $S/Services/TerminalScript.swift
 t openai $SESSION $S/Services/OpenAIReader.swift
