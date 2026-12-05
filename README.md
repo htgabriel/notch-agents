@@ -19,14 +19,14 @@ Claude Code (Mac, Linux, Windows) ──HTTP hooks──▶ collector (Node) ─
 You need a Mac with macOS 14 or newer, [Node.js](https://nodejs.org) 20.6 or newer and [Claude Code](https://code.claude.com). Then run:
 
 ```bash
-npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz
+npx -y notch-agents@latest
 ```
 
 That's all for a single Mac. Start a Claude Code session, or send a prompt in one that is already open, and it shows up in the notch. On a Mac without a physical notch, a pill appears at the top of the screen.
 
 **What it installs:** the notch app in `/Applications`, which opens at login; the collector, a small background service listening on this Mac only; and hooks in `~/.claude/settings.json`. Your existing hooks stay as they are, and the file is backed up first.
 
-**To update**, run the command of the [latest release](https://github.com/htgabriel/notch-agents/releases/latest). It repeats your last choices. **To uninstall**, add `--uninstall` to the command.
+**To update**, run the same command again: `@latest` always fetches the newest version, and your last choices are kept. **To uninstall**, add `--uninstall` to the command.
 
 The app is built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository, but it isn't signed with an Apple developer account. If you would rather build it yourself, install Apple's Command Line Tools (`xcode-select --install`) and run `./install.sh` in a clone, with the same options.
 
@@ -39,7 +39,7 @@ Use a private network between them; [Tailscale](https://tailscale.com) is the ea
 **1. On the collector's machine** (a VPS, for example):
 
 ```bash
-npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz --collector
+npx -y notch-agents@latest --collector
 ```
 
 Without Tailscale, give the private network IP: `--bind 10.0.0.5`.
@@ -47,7 +47,7 @@ Without Tailscale, give the private network IP: `--bind 10.0.0.5`.
 **2. On every other machine**, Mac, Linux or Windows, run the command the first step printed at the end. It looks like this:
 
 ```bash
-npx -y https://github.com/htgabriel/notch-agents/releases/download/v1.0.0/notch-agents.tgz --join http://COLLECTOR-IP:8787 TOKEN
+npx -y notch-agents@latest --join http://COLLECTOR-IP:8787 TOKEN
 ```
 
 On a Mac that only sends sessions, without the notch, add `--no-app`. WSL counts as another machine: run the command inside it too, with a different `--name`.

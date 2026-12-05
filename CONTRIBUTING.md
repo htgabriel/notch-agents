@@ -37,7 +37,12 @@ Another program can name the sessions: `POST /titles` with `{"source": "machine-
 
 ## Releasing
 
-1. Change `version` in `package.json`, the version in the README's commands, and add a section to `CHANGELOG.md`. A test checks that the three agree.
+1. Change `version` in `package.json` and add a section to `CHANGELOG.md`. A test checks that they agree.
 2. Merge it, then tag that commit: `git tag v1.2.3 && git push origin v1.2.3`.
+3. The [release workflow](.github/workflows/release.yml) runs the tests, builds the package with the app inside and publishes it on GitHub. Send that same file to npm, so both carry identical bytes:
 
-The [release workflow](.github/workflows/release.yml) runs the tests, builds the package with the app inside and publishes it. To build the same package on your Mac, run `npm pack` (it needs the full Xcode).
+   ```bash
+   gh release download v1.2.3 && shasum -a 256 -c notch-agents.tgz.sha256 && npm publish notch-agents.tgz
+   ```
+
+To build the package on your Mac, run `npm pack` (it needs the full Xcode).

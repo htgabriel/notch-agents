@@ -37,8 +37,9 @@ jobs:
             echo 'Install or update, on any machine:'
             echo
             echo '```bash'
-            echo "npx -y https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/notch-agents.tgz"
+            echo 'npx -y notch-agents@latest'
             echo '```'
             awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
           } > notes.md
           gh release create "$GITHUB_REF_NAME" notch-agents.tgz notch-agents.tgz.sha256 --title "$GITHUB_REF_NAME" --notes-file notes.md
+      # Then, on a Mac with npm login: npm publish <the release's notch-agents.tgz> (see CONTRIBUTING.md)
