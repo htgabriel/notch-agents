@@ -8,10 +8,9 @@ const hooks = require('./hooks/install-hooks.js');
 
 const { version } = require('./package.json');
 const PACKAGED = !fs.existsSync(path.join(__dirname, 'install.sh'));   // the package doesn't bring install.sh
-const PACKAGE_URL = `https://github.com/htgabriel/notch-agents/releases/download/v${version}/notch-agents.tgz`;
 
 const HELP = `Notch Agents ${version}
-Usage: ${PACKAGED ? `npx ${PACKAGE_URL} [options]` : 'install.sh [options]        (on Windows: install.ps1 [options])'}
+Usage: ${PACKAGED ? `npx -y notch-agents@latest [options]` : 'install.sh [options]        (on Windows: install.ps1 [options])'}
 
   no options             Mac: installs everything on this Mac (collector, hooks and notch app).
                          If already installed, updates it and keeps your previous choices.
@@ -256,7 +255,7 @@ async function main() {
 
   console.log('\nDone. New Claude Code sessions now show up in the notch.');
   const joinArgs = `--join ${shared} ${token}`;
-  if (shared) console.log(`\nOn your other machines, run:\n  ${PACKAGED ? `npx ${PACKAGE_URL} ${joinArgs}` : `./install.sh ${joinArgs}\n  (Windows) .\\install.ps1 ${joinArgs}`}\n\nThe token gives control over your sessions: treat it like a password.`);
+  if (shared) console.log(`\nOn your other machines, run:\n  ${PACKAGED ? `npx -y notch-agents@latest ${joinArgs}` : `./install.sh ${joinArgs}\n  (Windows) .\\install.ps1 ${joinArgs}`}\n\nThe token gives control over your sessions: treat it like a password.`);
 }
 function claudeBin() {
   const r = run('/bin/sh', '-lc', 'command -v claude');

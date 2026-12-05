@@ -169,12 +169,9 @@ test('an update keeps the accounts turned off in the app', { skip: process.platf
   assert.deepEqual([read().dotStatus, read().chats], [false, true]);
 });
 
-test('README, changelog and package.json agree on the version', () => {
-  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8'), { version } = require('../package.json');
-  const inReadme = [...read('README.md').matchAll(/releases\/download\/v([^/]+)\//g)].map(m => m[1]);
-  assert.ok(inReadme.length);
-  assert.deepEqual([...new Set(inReadme)], [version]);
-  assert.match(read('CHANGELOG.md'), new RegExp(`^## ${version.replaceAll('.', '\\.')}$`, 'm'));
+test('the changelog has a section for the version in package.json', () => {
+  const { version } = require('../package.json');
+  assert.match(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'), new RegExp(`^## ${version.replaceAll('.', '\\.')}$`, 'm'));
 });
 
 test('CodeDen: reads the database and sends titles to the collector', { skip: !hasSqlite() }, async () => {
